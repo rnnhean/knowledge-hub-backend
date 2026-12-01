@@ -9,6 +9,8 @@ import { EmbeddingService } from './embedding.service';
 import { ExtractionService } from './extraction.service';
 import { GraphBuildService } from './graph-build.service';
 import { PipelineOrchestrator } from './pipeline.orchestrator';
+import { RagIndexAdminController } from './rag-index-admin.controller';
+import { RagIndexAdminService } from './rag-index-admin.service';
 import { SearchIndexService } from './search-index.service';
 import { VectorIndexService } from './vector-index.service';
 
@@ -18,6 +20,7 @@ import { VectorIndexService } from './vector-index.service';
       { name: DocumentContent.name, schema: DocumentContentSchema },
     ]),
   ],
+  controllers: [RagIndexAdminController],
   providers: [
     ChunkingService,
     EmbeddingService,
@@ -26,6 +29,7 @@ import { VectorIndexService } from './vector-index.service';
     ExtractionService,
     GraphBuildService,
     PipelineOrchestrator,
+    RagIndexAdminService,
   ],
   exports: [
     PipelineOrchestrator,

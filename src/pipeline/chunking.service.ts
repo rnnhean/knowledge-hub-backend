@@ -113,6 +113,10 @@ export class ChunkingService {
         documentTitle,
         content: chunkContent,
         heading: currentHeading,
+        contentHash: createHash('sha256')
+          .update(chunkContent)
+          .digest('hex')
+          .slice(0, 32),
         chunkIndex: chunks.length,
         totalChunks: 0,
         categoryId: params.categoryId,

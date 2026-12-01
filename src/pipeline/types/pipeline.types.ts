@@ -17,6 +17,8 @@ export interface DocumentChunk {
   content: string;
   /** 所属 Markdown 标题；无标题章节为 null */
   heading?: string | null;
+  /** 正文内容哈希（sha256 前 32 位），增量索引时判断该块是否需要重新 embedding */
+  contentHash?: string;
   /** 从 0 开始的块序号 */
   chunkIndex: number;
   /** 该文档总块数（切完后回填） */

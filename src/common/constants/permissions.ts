@@ -11,6 +11,8 @@ export const PermissionCode = {
   documentCategoryQuery: 'document:category:query',
   documentVersion: 'document:version',
   search: 'search',
+  /** RAG 索引生命周期管理（重建 / 回滚 / 清理版本） */
+  ragIndexAdmin: 'system:rag',
 } as const;
 
 /** 管理员自动拥有的操作权限 */
@@ -34,6 +36,7 @@ export const ADMIN_OPERATION_PERMISSIONS = [
   'system:team',
   'system:statistics',
   'system:settings',
+  'system:rag',
 ] as const;
 
 export const ADMIN_ROLES = [RoleCode.ADMIN] as const;

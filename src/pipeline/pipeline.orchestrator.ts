@@ -16,7 +16,7 @@ import { EmbeddingService } from './embedding.service';
 import { GraphBuildService } from './graph-build.service';
 import { SearchIndexService } from './search-index.service';
 import { VectorIndexService } from './vector-index.service';
-import { PipelineDocument } from './types/pipeline.types';
+import { DocumentChunk, PipelineDocument } from './types/pipeline.types';
 
 /**
  * 发布后知识管线编排器
@@ -149,18 +149,54 @@ export class PipelineOrchestrator {
     await this.graphBuildService.buildBatch(docs);
   }
 
-  /** 单篇：分块 → 批量嵌入 → 落库 */
+  /**
+   * 单篇增量索引：只对内容哈希变化的块重新 embedding。
+   *
+   * <p>先写新块/更新元数据，成功后再删旧块；embedding 失败时旧索引仍可用，
+   * 避免原来「先 delete 再 index」造成的检索空窗。</p>
+   */
   private async reindexOne(doc: PipelineDocument) {
     if (!doc.content?.trim()) {
-      this.logger.warn(`文档内容为空，跳过 RAG：documentId=${doc.id}`);
+      await this.vectorIndexService.deleteByDocId(doc.id);
+      this.logger.warn(`文档内容为空，已清理 RAG 块：documentId=${doc.id}`);
       return;
     }
 
-    // 先清旧块，避免重复发布时脏数据残留
-    await this.vectorIndexService.deleteByDocId(doc.id);
+    const chunks = await this.chunkDocument(doc);
+    if (!chunks.length) {
+      await this.vectorIndexService.deleteByDocId(doc.id);
+      return;
+    }
 
-    const chunks = await this.chunkingService.chunk({
-      content: doc.content,
+    const existing = await this.vectorIndexService.getChunkHashes(doc.id);
+    const changed = chunks.filter(
+      (chunk) =>
+        !existing.has(chunk.chunkId) ||
+        existing.get(chunk.chunkId) !== chunk.contentHash,
+    );
+    const embeddedChunkIds = new Set(changed.map((chunk) => chunk.chunkId));
+
+    if (changed.length) {
+      await this.embedChunks(changed);
+    }
+
+    const stats = await this.vectorIndexService.syncChunks(
+      doc.id,
+      chunks,
+      embeddedChunkIds,
+    );
+    this.logger.log(
+      `RAG 增量索引完成：documentId=${doc.id}, chunks=${chunks.length}, ` +
+        `embedded=${stats.written}, reused=${stats.reused}, deleted=${stats.deleted}`,
+    );
+  }
+
+  /** 只分块，不 embedding；是否嵌入由调用方按增量/全量决定。 */
+  private async chunkDocument(
+    doc: PipelineDocument,
+  ): Promise<DocumentChunk[]> {
+    return this.chunkingService.chunk({
+      content: doc.content ?? '',
       documentId: doc.id,
       documentTitle: doc.title,
       categoryId: doc.categoryId,
@@ -170,20 +206,74 @@ export class PipelineOrchestrator {
       docStatus: doc.status,
       publishTime: this.toIsoDate(doc.publishTime),
     });
+  }
 
+  /** 对指定块批量 embedding 并回填，数量不一致直接失败。 */
+  private async embedChunks(chunks: DocumentChunk[]): Promise<void> {
     if (!chunks.length) return;
-
     const embeddings = await this.embeddingService.embedBatch(
-      chunks.map((c) => c.content),
+      chunks.map((chunk) => chunk.content),
     );
+    if (embeddings.length !== chunks.length) {
+      throw new Error(
+        `embedding 数量不匹配：expected=${chunks.length}, got=${embeddings.length}`,
+      );
+    }
     for (let i = 0; i < chunks.length; i++) {
       chunks[i].embedding = embeddings[i];
     }
+  }
 
-    await this.vectorIndexService.indexChunks(chunks);
+  /**
+   * 全量重建到指定物理索引（蓝绿发布的新版本）。
+   * 任何一篇失败都抛错，调用方不得切换别名，当前读索引保持不变。
+   */
+  async rebuildAllToIndex(
+    indexPath: string,
+  ): Promise<{ documents: number; chunks: number }> {
+    const docs = await this.loadAllPublishedDocuments();
     this.logger.log(
-      `RAG 索引完成：documentId=${doc.id}, chunks=${chunks.length}`,
+      `RAG 全量重建开始：index=${indexPath}, documents=${docs.length}`,
     );
+    let chunksTotal = 0;
+    let documentsTotal = 0;
+    const failures: string[] = [];
+
+    for (const doc of docs) {
+      if (!doc.content?.trim()) continue;
+      try {
+        const chunks = await this.chunkDocument(doc);
+        if (!chunks.length) continue;
+        await this.embedChunks(chunks);
+        await this.vectorIndexService.indexChunksTo(indexPath, chunks);
+        chunksTotal += chunks.length;
+        documentsTotal += 1;
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        failures.push(`${doc.id}: ${message}`);
+        this.logger.error(`RAG 重建失败：documentId=${doc.id}, ${message}`);
+      }
+    }
+
+    if (failures.length) {
+      throw new Error(
+        `RAG 重建有 ${failures.length} 篇失败，索引未切换：${failures
+          .slice(0, 5)
+          .join('; ')}`,
+      );
+    }
+
+    this.logger.log(
+      `RAG 全量重建完成：index=${indexPath}, documents=${documentsTotal}, chunks=${chunksTotal}`,
+    );
+    return { documents: documentsTotal, chunks: chunksTotal };
+  }
+
+  /** 管理接口展示用：已发布且未删除的文档数。 */
+  async countPublishedDocuments(): Promise<number> {
+    return this.em.count(DocumentEntity, {
+      where: { deleted: false, status: DocumentStatus.Published },
+    });
   }
 
   /** ES date 字段需要 ISO-8601；Date#toString() 会被拒绝 */

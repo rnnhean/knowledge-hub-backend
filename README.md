@@ -57,7 +57,7 @@ knowledge-hub 后端：NestJS 11 + TypeScript，提供文档生命周期管理�
 ┌─ 存储层 ───────────────────────────────────────────────┐
 │  PostgreSQL  19 表，元数据 / 权限                       │
 │  MongoDB     document_content 正文                      │
-│  ES          kh_chunk(dense_vector 1024) / kh_document  │
+│  ES          kh_chunk_v*(alias, dense_vector 1024) / kh_document │
 │  Neo4j       Document → Chunk → Entity                  │
 │  Redis       记忆热窗口 / 验证码                        │
 │  RustFS      S3 兼容，文件与图片                        │
@@ -67,7 +67,7 @@ knowledge-hub 后端：NestJS 11 + TypeScript，提供文档生命周期管理�
           Bocha 联网搜索 · MinerU 文档解析 · Langfuse 可观测
 ```
 
-**说明**：向量存在 Elasticsearch `kh_chunk.embedding`（dense_vector，1024 维 cosine），PostgreSQL 不承担向量检索。
+**说明**：向量存在 Elasticsearch `kh_chunk` 别名指向的 `kh_chunk_v*.embedding`（dense_vector，1024 维 cosine），PostgreSQL 不承担向量检索。
 
 ## Project setup
 
@@ -189,6 +189,23 @@ $ node scripts/test-mem0-e2e.mjs
 
 第 5 条比「答对了」更有价值：答对可能靠模型常识，拒答只能靠系统约束。
 
+
+## RAG 索引生命周期（2026-12 升级）
+
+RAG 向量索引从「物理索引原地删写」升级为 **别名 + 版本索引**：
+
+- 读写统一走别名 `kh_chunk`，物理索引 `kh_chunk_v*`
+- 发布按 `content_hash` 增量索引：只对变化块重新 embedding，先写后删，失败不丢旧块
+- 全量重建写新版本，成功后原子切别名；失败不动线上，可回滚
+- 旧版物理索引 `kh_chunk` 启动时自动迁移到 `kh_chunk_v1` + 别名
+- 管理接口：`/rag/index/status`、`/rag/index/rebuild`、`/rag/index/rollback`
+
+设计、接口、验证方式和已知限制见 [docs/rag-index-lifecycle.md](docs/rag-index-lifecycle.md)。
+
+```bash
+# 真实 ES 集成测试（默认跳过）
+ES_E2E=1 pnpm run test:rag-index
+```
 
 ## Deployment
 
