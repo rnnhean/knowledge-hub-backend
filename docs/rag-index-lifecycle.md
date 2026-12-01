@@ -139,15 +139,42 @@ pnpm exec jest --runInBand
 
 默认跳过集成测试（`ES_E2E` 未设置）。本机实测 18 个单测通过：14 个检索指标 + 4 个增量索引编排测试。
 
-### 5.3 本次验证范围
+### 5.3 完整应用真实链路验证
 
-已验证：
+本机实际启动了完整 NestJS 应用和 5 个依赖容器：
 
-- `nest build` 通过（TypeScript 全量编译）
-- 增量编排单测：只 embedding 变化块、无变化零调用、embedding 数量不匹配不写索引、空正文清理旧块
-- 真实 ES 集成：别名初始化、BM25 + kNN、增量同步、先写后删、蓝绿切换、回滚、旧索引迁移
+| 组件 | 版本 / 配置 |
+| --- | --- |
+| 后端 | `node dist/main.js`，真实 `AppModule` |
+| PostgreSQL | `pgvector/pgvector:pg16`，执行 `init-scripts/postgresql/init.sql` |
+| MongoDB | `mongo:7-jammy`，执行 `init-scripts/mongodb/init.js` |
+| Redis | `redis:7` |
+| RabbitMQ | `rabbitmq:3.13-management`，3 个队列消费者 |
+| Elasticsearch | `elasticsearch:8.11.3`，`standard` analyzer（测试环境没有 IK） |
 
-**未验证**：完整 NestJS 应用（Postgres + Mongo + Redis + RabbitMQ + ES + Neo4j 等）未在本机启动，原因是 Docker VM 内存上限 4.1GB，整套栈有 OOM 风险。因此 `/rag/index/*` HTTP 路由与 MQ 发布链路的联动需要在完整环境补一次 curl / Playwright 验证。核心索引生命周期逻辑已用真实 ES 覆盖。
+`Neo4j`、`RustFS`、`mem0` 在本轮显式关闭，不在本次验证范围。
+
+**真实链路 case（`node scripts/verify-rag-index-live.mjs`）**：
+
+| Case | 结果 |
+| --- | --- |
+| 1. admin 访问 `/rag/index/status`；普通用户 403 | 通过 |
+| 2. 非法 `index` 名返回 400 | 通过 |
+| 3. 发布文档 → RabbitMQ → 增量索引 → ES | 通过，10 个 chunk |
+| 4. 修改正文 → 只重嵌入变化块 | 通过，reuse=9，changed=1 |
+| 5. 蓝绿重建 → 原子切别名 | 通过，job completed，读索引切到新版本 |
+| 6. 回滚到旧索引 | 通过，旧内容可查，第三次修改内容不可查 |
+| 7. 切回新索引并删除旧版本 | 通过 |
+| 8. 归档 → MQ 删除索引 | 通过，ES 块清空 |
+| 9. 文档搜索索引 | 通过，发布 → `kh_document` → `/search` 命中 |
+
+单测和真实 ES 集成测试同时通过：
+
+- 25 个单测（含 4 个增量编排、7 个 admin service 错误/并发分支）
+- 2 个真实 ES 生命周期集成测试
+- `nest build` 通过
+
+**仍未验证**：Neo4j / RustFS / mem0 相关链路；多实例、HA、压测、故障注入（这些需要独立环境，不能用单机结果冒充）。
 
 ## 6. 生产指标
 

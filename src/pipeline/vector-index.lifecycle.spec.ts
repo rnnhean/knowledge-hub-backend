@@ -182,6 +182,14 @@ describeIf('VectorIndexService lifecycle (integration)', () => {
     const versions = (await service.getLifecycle()).versions;
     expect(versions.map((item) => item.index)).toEqual([`${alias}_v1`]);
 
+    // 直接 indexChunks 也必须走别名写入
+    const direct = chunk('doc-2', 'chunk-direct', '直接写入别名', vectorA);
+    await service.indexChunks([direct]);
+    expect((await service.getChunkHashes('doc-2')).get('chunk-direct')).toBe(
+      '6_直接写入别名',
+    );
+    await service.deleteByDocId('doc-2');
+
     await service.onModuleDestroy();
   }, 120000);
 

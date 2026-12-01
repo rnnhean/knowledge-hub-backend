@@ -24,10 +24,17 @@ export class SearchIndexService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(SearchIndexService.name);
   private es: Client | null = null;
   private readonly esEnabled: boolean;
+  private readonly analyzer: string;
+  private readonly searchAnalyzer: string;
 
   constructor(private readonly config: ConfigService) {
     this.esEnabled =
       this.config.get<string>('ELASTICSEARCH_ENABLED', 'true') !== 'false';
+    this.analyzer = this.config.get<string>('RAG_ES_ANALYZER', 'ik_max_word');
+    this.searchAnalyzer = this.config.get<string>(
+      'RAG_ES_SEARCH_ANALYZER',
+      'ik_smart',
+    );
   }
 
   async onModuleInit() {
@@ -182,7 +189,7 @@ export class SearchIndexService implements OnModuleInit, OnModuleDestroy {
                   multi_match: {
                     query: keyword,
                     fields: ['title^3', 'summary^2', 'content'],
-                    analyzer: 'ik_smart',
+                    analyzer: this.searchAnalyzer,
                   },
                 },
               ],
@@ -193,7 +200,7 @@ export class SearchIndexService implements OnModuleInit, OnModuleDestroy {
             multi_match: {
               query: keyword,
               fields: ['title^3', 'summary^2', 'content'],
-              analyzer: 'ik_smart',
+              analyzer: this.searchAnalyzer,
             },
           };
 
@@ -252,12 +259,14 @@ export class SearchIndexService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  /** 中文：写入细切（ik_max_word），检索粗切（ik_smart） */
-  private readonly ikText = {
-    type: 'text' as const,
-    analyzer: 'ik_max_word',
-    search_analyzer: 'ik_smart',
-  };
+  /** 中文默认写入细切（ik_max_word），检索粗切（ik_smart）；可用环境变量覆盖。 */
+  private textMapping() {
+    return {
+      type: 'text' as const,
+      analyzer: this.analyzer,
+      search_analyzer: this.searchAnalyzer,
+    };
+  }
 
   /** 索引不存在则创建（title / summary / content 用 IK） */
   private async ensureEsIndex() {
@@ -270,9 +279,9 @@ export class SearchIndexService implements OnModuleInit, OnModuleDestroy {
       mappings: {
         properties: {
           id: { type: 'keyword' },
-          title: this.ikText,
-          summary: this.ikText,
-          content: this.ikText,
+          title: this.textMapping(),
+          summary: this.textMapping(),
+          content: this.textMapping(),
           tags: { type: 'keyword' },
           status: { type: 'integer' },
           categoryId: { type: 'keyword' },
