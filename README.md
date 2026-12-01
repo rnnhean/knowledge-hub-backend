@@ -205,7 +205,12 @@ RAG 向量索引从「物理索引原地删写」升级为 **别名 + 版本索�
 ```bash
 # 真实 ES 集成测试（默认跳过）
 ES_E2E=1 pnpm run test:rag-index
+
+# 完整应用真实链路（Postgres/Mongo/Redis/ES/RabbitMQ + Nest AppModule）
+npm run verify:rag-index-live
 ```
+
+完整应用链路已实际验证：发布→MQ→ES、增量复用 9/10 块、蓝绿重建/回滚、归档删除、文档搜索。详见文档第 5.3 节。
 
 ## Deployment
 
