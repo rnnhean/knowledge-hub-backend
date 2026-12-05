@@ -52,9 +52,34 @@ npm run build
 
 本机结果：Jest 4/4；后端 `nest build` 通过；前端 `tsc -b + vite build` 通过。
 
+## 全栈 E2E（2026-12-06）
+
+真实链路：
+
+```text
+Docker: Postgres + MongoDB + Redis
+  ↓
+Nest 后端 :3000（JWT + search 权限）
+  ↓ /api 反向代理
+Vite 前端 :5173
+  ↓
+Playwright：登录 admin/123456 → /task-specs → 编译 → 关闭引用 → 警告 → 导出 JSON
+```
+
+结果：**10/10 检查通过，浏览器控制台 0 错误**；导出 `task-spec.json` 内容包含默认任务名，后端返回 plan/prompt/warnings。
+
+命令：
+
+```bash
+cd frontend
+npm run test:e2e:task-spec
+```
+
+说明：本轮只启动 task-spec 链路需要的最小依赖（Postgres/Mongo/Redis）；ES/Neo4j/RabbitMQ/RustFS/Mem0 通过 env 关闭。没有验证文档上传/RAG/图谱链路，那些不在本次扩展范围。
+
 ## 边界
 
 - 未接入真实执行器：编译结果目前只展示/导出，不自动驱动 AI 问答；要接入时应在 `AiModule` 的 chat 流程里按 `plan` 调用 search/read/graph。
 - 未实现 Genie 的完整语义解析器、知识库 worksheet、跨轮槽位填充。
 - 未做 RBAC 细粒度权限：复用 `search` 权限；后续可按任务规格增加权限码。
-- 未跑全栈 E2E：knowledge-hub 依赖 Postgres/Mongo/ES/Neo4j/RabbitMQ，本轮只验证编译单元与前端构建。
+- 全栈 E2E 只覆盖 task-spec 链路；没有覆盖文档上传、RAG、图谱等依赖 ES/Neo4j/RabbitMQ 的链路。
