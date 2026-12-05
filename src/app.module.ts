@@ -37,6 +37,7 @@ import { DocumentShareEntity } from './document/entities/document-share.entity';
 import { DocumentVersionEntity } from './document/entities/document-version.entity';
 import { NotificationEntity } from './notification/notification.entity';
 import { NotificationModule } from './notification/notification.module';
+import { TaskSpecModule } from './task-spec/task-spec.module';
 
 @Module({
   imports: [
@@ -175,6 +176,7 @@ import { NotificationModule } from './notification/notification.module';
     SearchModule,
     AiModule,
     GraphModule,
+    TaskSpecModule,
   ],
   controllers: [AppController],
   providers: [AppService],
