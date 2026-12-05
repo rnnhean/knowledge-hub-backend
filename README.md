@@ -101,23 +101,28 @@ $ pnpm run test:e2e
 $ pnpm run test:cov
 ```
 
-### 已知问题：`test:e2e` 跑不起来
+### `test:e2e`：已从 Jest 迁到 Node 原生测试
 
-`test/app.e2e-spec.ts` 是 NestJS 脚手架自带的模板测试（2026-08-07 建立后未再改动），
-它 `import { AppModule }` 会连带加载 `ai` 包——而 `ai@7` 是 **ESM-only**，
-在 Jest 的 CJS 环境里直接报 `SyntaxError: Cannot use import statement outside a module`。
+`ai@7` 是 **ESM-only**，Jest 的 CJS/ts-jest 运行时 `require('ai')` 会直接报
+`SyntaxError: Cannot use import statement outside a module`。原 `test/app.e2e-spec.ts`
+因此 0 tests 失败。
 
-**这是测试脚手架的环境问题，不是应用问题。** 应用本身用真实 HTTP 验证过：
+现在改为：
 
 ```bash
-$ curl -s http://127.0.0.1:3000/                 # Hello World!
-$ curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/metrics   # 200
-$ curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/documents # 401（无 token）
+npm run test:e2e
+# = nest build + node --test test/app.e2e.cjs
 ```
 
-要修就得把 jest 换成 ESM 模式（`extensionsToTreatAsEsm` + `transform` 全改），
-或者给 `ai` 包写 CJS 垫片——**收益不抵成本**，真正的端到端验证走 Playwright
-（见下文「端到端验证」）。
+`test/app.e2e.cjs` 用编译后的 `dist/app.module.js`（与生产同一份代码），
+Node 24 原生支持 `require(ESM)`，所以不会被 `ai@7` 卡住。覆盖：
+
+- `GET /` → `Hello World!`
+- `POST /auth/login`（admin/123456）→ JWT
+- `POST /task-specs/compile`（带 JWT）→ plan/prompt/warnings
+
+本机结果：**2/2 通过**。前提是 Postgres/Mongo/Redis 可用；ES/Neo4j/RabbitMQ/RustFS/Mem0 可用 env 关闭。
+浏览器全栈验证仍走 Playwright（`frontend/e2e/task-spec.mjs`），两者不是一回事。
 
 ---
 

@@ -50,7 +50,7 @@ cd frontend
 npm run build
 ```
 
-本机结果：Jest 4/4；后端 `nest build` 通过；前端 `tsc -b + vite build` 通过。
+本机结果：Jest 4/4；后端 `nest build` 通过；前端 `tsc -b + vite build` 通过；Node 原生 E2E 2/2（`npm run test:e2e`，覆盖 `/`、登录、Task Spec 编译）。
 
 ## 全栈 E2E（2026-12-06）
 
