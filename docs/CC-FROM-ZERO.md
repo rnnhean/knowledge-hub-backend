@@ -1181,7 +1181,7 @@ server {
 | 后端 | 约 1.5 万行 TS（146 文件），15 个 src 目录 / 13 个业务模块，14 个 Controller，35 个 Service，19 个 Entity |
 | 前端 | 约 6000 行 TS/TSX，19 个页面，24 条路由，13 个 API 模块、76 个方法 |
 | 中间件 | 6 个：MongoDB / Redis / RabbitMQ / ES+IK / Neo4j / 对象存储（主库 PostgreSQL 另计） |
-| 评测 | 9 类评估器，5 个 suite |
+| 评测 | 12 类评估器，5 个 suite |
 | 版本 | 15 个大版本迭代 |
 
 ### 这个仓库目前暴露出的隐患（值得你在从零做时避开）

@@ -23,7 +23,7 @@
 
 ## Description
 
-knowledge-hub 后端：NestJS 11 + TypeScript，提供文档生命周期管理、RBAC 权限、RAG 智能问答（混合检索 + Agent）与知识图谱，共 14 个 Controller / 100 个接口。
+knowledge-hub 后端：NestJS 11 + TypeScript，提供文档生命周期管理、RBAC 权限、RAG 智能问答（混合检索 + Agent）与知识图谱，共 17 个 Controller / 107 个接口（work HEAD；旧快照 16/106）。
 
 ## 架构
 
@@ -33,7 +33,8 @@ knowledge-hub 后端：NestJS 11 + TypeScript，提供文档生命周期管理�
 └───────────────────────────┬────────────────────────────┘
                             │ HTTP / SSE
 ┌─ 接入层 · NestJS 11 ──────▼────────────────────────────┐
-│  全局 Guard：JWT → Roles → Permissions（9 个权限码）    │
+│  全局 Guard：JWT → Roles → Permissions（10 个权限码）    │
+│  权限码含 system:rag（RAG 索引管理）                    │
 │  document      CRUD / 状态机 / 审核 / 分享 / 版本       │
 │  ai            /ai/chat · /ai/chat/stream               │
 │  graph / search       auth / user / team / notification │
@@ -45,7 +46,7 @@ knowledge-hub 后端：NestJS 11 + TypeScript，提供文档生命周期管理�
 │  混合检索     BM25(ik) + kNN → RRF(k=60) → rerank      │
 │               → minScore 0.4 → top5                     │
 │  三层记忆     Redis 热窗口 → PG 会话 → Mem0             │
-│  离线评测     9 条金标 / 5 个 suite / 9 个评估器        │
+│  离线评测     9 条金标 / 5 个 suite / 12 个评估器       │
 └───────────────────────────┬────────────────────────────┘
                             │ 发布 / 归档事件
 ┌─ 异步管线 · RabbitMQ ─────▼────────────────────────────┐
@@ -121,7 +122,7 @@ Node 24 原生支持 `require(ESM)`，所以不会被 `ai@7` 卡住。覆盖：
 - `POST /auth/login`（admin/123456）→ JWT
 - `POST /task-specs/compile`（带 JWT）→ plan/prompt/warnings
 
-本机结果：**2/2 通过**。前提是 Postgres/Mongo/Redis 可用；ES/Neo4j/RabbitMQ/RustFS/Mem0 可用 env 关闭。
+Jest 仅保留单测（`pnpm run test`，`*.spec.ts`）。本机结果：**2/2 通过**。前提是 Postgres/Mongo/Redis 可用；ES/Neo4j/RabbitMQ/RustFS/Mem0 可用 env 关闭。
 浏览器全栈验证仍走 Playwright（`frontend/e2e/task-spec.mjs`），两者不是一回事。
 
 ---
@@ -138,7 +139,7 @@ Node 24 原生支持 `require(ESM)`，所以不会被 `ai@7` 卡住。覆盖：
 
 ### 指标（`GET /metrics`）
 
-零依赖手写（`src/observability/metrics.ts`），不引 prom-client——这个项目已经跑 17 个容器，
+零依赖手写（`src/observability/metrics.ts`），不引 prom-client——docker-compose 已有 12 个服务（应用/观测容器另计），
 为埋点再栽一棵依赖树不划算。
 
 | 指标 | 类型 | 说明 |
@@ -215,7 +216,7 @@ ES_E2E=1 pnpm run test:rag-index
 npm run verify:rag-index-live
 ```
 
-完整应用链路已实际验证：发布→MQ→ES、增量复用 9/10 块、蓝绿重建/回滚、归档删除、文档搜索。详见文档第 5.3 节。
+完整应用链路已实际验证（本机实测记录，待复验）：发布→MQ→ES、增量复用 9/10 块、蓝绿重建/回滚、归档删除、文档搜索。详见文档第 5.3 节。
 
 ## Deployment
 

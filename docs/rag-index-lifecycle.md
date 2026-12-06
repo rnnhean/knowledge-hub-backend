@@ -137,7 +137,7 @@ ES_E2E=1 pnpm run test:rag-index
 pnpm exec jest --runInBand
 ```
 
-默认跳过集成测试（`ES_E2E` 未设置）。本机实测 18 个单测通过：14 个检索指标 + 4 个增量索引编排测试。
+默认跳过集成测试（`ES_E2E` 未设置）。本机实测 25 个相关单测通过：14 个检索指标 + 4 个增量索引编排 + 7 个 admin service（work HEAD 另有 4 个 TaskSpec 单测）；设置 `ES_E2E=1` 时另加 2 个生命周期集成测试。
 
 ### 5.3 完整应用真实链路验证
 
@@ -154,7 +154,7 @@ pnpm exec jest --runInBand
 
 `Neo4j`、`RustFS`、`mem0` 在本轮显式关闭，不在本次验证范围。
 
-**真实链路 case（`node scripts/verify-rag-index-live.mjs`）**：
+**真实链路 case（`node scripts/verify-rag-index-live.mjs`）**（本机实测记录，待复验，不作为可重复验收数字）：
 
 | Case | 结果 |
 | --- | --- |
@@ -170,7 +170,7 @@ pnpm exec jest --runInBand
 
 单测和真实 ES 集成测试同时通过：
 
-- 25 个单测（含 4 个增量编排、7 个 admin service 错误/并发分支）
+- 25 个相关单测（含 4 个增量编排、7 个 admin service 错误/并发分支；work HEAD 另有 4 个 TaskSpec 单测）
 - 2 个真实 ES 生命周期集成测试
 - `nest build` 通过
 
